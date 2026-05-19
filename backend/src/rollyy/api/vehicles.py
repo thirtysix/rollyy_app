@@ -48,6 +48,8 @@ async def create_vehicle(
         charger_port_type=body.charger_port_type,
         color=body.color,
         notes=body.notes,
+        battery_kwh=body.battery_kwh,
+        target_charge_percent=body.target_charge_percent,
         is_default=(count == 0),
     )
     session.add(v)
@@ -74,6 +76,10 @@ async def update_vehicle(
         v.color = body.color or None
     if body.notes is not None:
         v.notes = body.notes or None
+    if body.battery_kwh is not None:
+        v.battery_kwh = body.battery_kwh
+    if body.target_charge_percent is not None:
+        v.target_charge_percent = body.target_charge_percent
     await session.commit()
     await session.refresh(v)
     return VehicleOut.model_validate(v)

@@ -15,6 +15,7 @@ export default function CallSpotPage() {
   const [spot, setSpot] = useState<Spot | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [startingSoc, setStartingSoc] = useState<number>(20);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
@@ -59,6 +60,7 @@ export default function CallSpotPage() {
       const order = await api.post<Order>("/orders", {
         spot_id: spotId,
         vehicle_id: selectedVehicleId || undefined,
+        starting_battery_percent: selectedVehicle?.battery_kwh ? startingSoc : undefined,
       });
       navigate(`/order/${order.id}`, { replace: true });
     } catch (err) {
@@ -124,6 +126,9 @@ export default function CallSpotPage() {
               <p className="font-semibold text-gray-900">{selectedVehicle.name}</p>
               <p className="text-xs text-gray-500">
                 {selectedPort?.label || selectedVehicle.charger_port_type} port
+                {selectedVehicle.battery_kwh
+                  ? ` · ${selectedVehicle.battery_kwh} kWh · target ${selectedVehicle.target_charge_percent}%`
+                  : ""}
               </p>
             </div>
             {vehicles && vehicles.length > 1 && (
@@ -140,6 +145,39 @@ export default function CallSpotPage() {
               </select>
             )}
           </div>
+
+          {selectedVehicle.battery_kwh && (
+            <div className="mt-4">
+              <p className="text-[10px] uppercase tracking-wider text-gray-500">
+                Battery now
+              </p>
+              <div className="mt-2 flex gap-2">
+                {[10, 25, 50, 75].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setStartingSoc(pct)}
+                    className={`flex-1 rounded-lg border px-2 py-1.5 text-sm font-medium ${
+                      startingSoc === pct
+                        ? "border-brand-600 bg-brand-50 text-brand-700"
+                        : "border-gray-300 text-gray-700"
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-gray-500">
+                Robot will stop near {selectedVehicle.target_charge_percent}%
+                (~{Math.max(0, Math.round(
+                  (selectedVehicle.battery_kwh *
+                    (selectedVehicle.target_charge_percent - startingSoc)) /
+                    100
+                ))}{" "}
+                kWh)
+              </p>
+            </div>
+          )}
         </div>
       )}
 

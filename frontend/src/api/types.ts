@@ -27,7 +27,20 @@ export interface Vehicle {
   charger_port_type: ChargerPortType;
   color: string | null;
   notes: string | null;
+  battery_kwh: number | null;
+  target_charge_percent: number;
   is_default: boolean;
+}
+
+export interface Badge {
+  key: string;
+  name: string;
+  description: string;
+  earned: boolean;
+  progress: number;
+  target: number;
+  units: string;
+  progress_pct: number;
 }
 
 export interface User {
@@ -64,6 +77,10 @@ export interface Order {
   vehicle_type: string;
   vehicle_notes: string | null;
   charger_port_type: ChargerPortType | null;
+  battery_kwh: number | null;
+  starting_battery_percent: number | null;
+  target_charge_percent: number | null;
+  robot_name: string | null;
   price_cents: number;
   status: OrderStatus;
   created_at: string;

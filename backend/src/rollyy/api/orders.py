@@ -12,6 +12,7 @@ from ..db.models import LedgerKind, Order, OrderStatus, Spot, User, Vehicle
 from ..schemas.orders import OrderCreateIn, OrderOut
 from ..services.ledger import InsufficientFundsError, credit, debit
 from ..services.pricing import quote_for_spot
+from ..services.robots import pick_robot_name
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -28,6 +29,10 @@ def _serialize(order: Order, spot: Spot | None = None) -> OrderOut:
         vehicle_type=order.vehicle_type,
         vehicle_notes=order.vehicle_notes,
         charger_port_type=order.charger_port_type,
+        battery_kwh=order.battery_kwh,
+        starting_battery_percent=order.starting_battery_percent,
+        target_charge_percent=order.target_charge_percent,
+        robot_name=order.robot_name,
         price_cents=order.price_cents,
         status=order.status,
         created_at=order.created_at,
@@ -83,6 +88,11 @@ async def create_order(
                 "Add a vehicle to your profile before calling the robot.",
             )
 
+    # Sanity-clamp the SOC and only record it if the vehicle has a known battery.
+    starting_soc: int | None = None
+    if vehicle.battery_kwh is not None and body.starting_battery_percent is not None:
+        starting_soc = max(0, min(100, body.starting_battery_percent))
+
     order = Order(
         user_id=user.id,
         spot_id=spot.id,
@@ -92,6 +102,10 @@ async def create_order(
         vehicle_type=vehicle.vehicle_type.value,
         vehicle_notes=vehicle.notes,
         charger_port_type=vehicle.charger_port_type.value,
+        battery_kwh=vehicle.battery_kwh,
+        starting_battery_percent=starting_soc,
+        target_charge_percent=vehicle.target_charge_percent,
+        robot_name=pick_robot_name(),
     )
     session.add(order)
     await session.flush()

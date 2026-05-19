@@ -159,6 +159,8 @@ export default function ActiveOrderPage() {
         <DispatchView
           subtitle={subtitle}
           spotId={order.spot_id}
+          vehicleName={order.vehicle_name}
+          robotName={order.robot_name}
           secondsToArrival={secondsToArrival}
           arrivalProgress={arrivalProgress}
           etaMinutes={order.eta_minutes ?? 4}
@@ -170,6 +172,10 @@ export default function ActiveOrderPage() {
           spotId={order.spot_id}
           vehicleName={order.vehicle_name}
           chargerPort={order.charger_port_type}
+          robotName={order.robot_name}
+          batteryKwh={order.battery_kwh}
+          startingSoc={order.starting_battery_percent}
+          targetSoc={order.target_charge_percent}
           chargingSeconds={chargingSeconds}
           ratedKw={ratedKw}
           liveKw={liveKw}
@@ -183,6 +189,9 @@ export default function ActiveOrderPage() {
         <CompleteView
           subtitle={subtitle}
           vehicleName={order.vehicle_name}
+          robotName={order.robot_name}
+          batteryKwh={order.battery_kwh}
+          startingSoc={order.starting_battery_percent}
           priceCents={order.price_cents}
           kwhDelivered={kwhDelivered}
           milesAdded={milesAdded}
@@ -232,12 +241,16 @@ export default function ActiveOrderPage() {
 function DispatchView({
   subtitle,
   spotId,
+  vehicleName,
+  robotName,
   secondsToArrival,
   arrivalProgress,
   etaMinutes,
 }: {
   subtitle: string;
   spotId: string;
+  vehicleName: string | null;
+  robotName: string | null;
   secondsToArrival: number;
   arrivalProgress: number;
   etaMinutes: number;
@@ -253,8 +266,13 @@ function DispatchView({
             <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
               Robot dispatched
             </p>
-            <h1 className="mt-0.5 text-xl font-bold text-gray-900">On the way</h1>
-            <p className="text-sm text-gray-500">{subtitle}</p>
+            <h1 className="mt-0.5 text-xl font-bold text-gray-900">
+              {robotName ? `${robotName} is on the way` : "On the way"}
+            </h1>
+            <p className="text-sm text-gray-500">
+              {vehicleName ? `to your ${vehicleName} · ` : ""}
+              {subtitle}
+            </p>
             <p className="font-mono text-[11px] text-gray-400">Spot {spotId}</p>
           </div>
         </div>
@@ -296,6 +314,10 @@ function ChargingView({
   spotId,
   vehicleName,
   chargerPort,
+  robotName,
+  batteryKwh,
+  startingSoc,
+  targetSoc,
   chargingSeconds,
   ratedKw,
   liveKw,
@@ -308,6 +330,10 @@ function ChargingView({
   spotId: string;
   vehicleName: string | null;
   chargerPort: string | null;
+  robotName: string | null;
+  batteryKwh: number | null;
+  startingSoc: number | null;
+  targetSoc: number | null;
   chargingSeconds: number;
   ratedKw: number;
   liveKw: number;
@@ -319,10 +345,23 @@ function ChargingView({
   const mm = String(Math.floor(chargingSeconds / 60)).padStart(2, "0");
   const ss = String(chargingSeconds % 60).padStart(2, "0");
 
-  // A "target" of 80% in 30 minutes for a ~50kWh battery → 40kWh.
-  // We don't actually know the user's battery size, so visualize against ~30 kWh
-  // so the ring fills meaningfully within a demo session. Wraps gracefully if exceeded.
-  const ringProgress = Math.min(1, kwhDelivered / 30);
+  // Battery-aware mode: known capacity + starting SOC → ring fills toward target SOC.
+  const batteryAware =
+    batteryKwh != null && startingSoc != null && targetSoc != null;
+  const currentSoc = batteryAware
+    ? Math.min(100, (startingSoc as number) + (kwhDelivered / (batteryKwh as number)) * 100)
+    : null;
+  const ringProgress = batteryAware
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          ((currentSoc as number) - (startingSoc as number)) /
+            Math.max(1, (targetSoc as number) - (startingSoc as number)),
+        ),
+      )
+    : Math.min(1, kwhDelivered / 30);
+  const targetReached = batteryAware && (currentSoc as number) >= (targetSoc as number);
 
   return (
     <div className="space-y-4">
@@ -342,15 +381,35 @@ function ChargingView({
         <div className="mt-4 grid place-items-center">
           <ChargeRing progress={ringProgress} color="#fef3c7" trackColor="rgba(255,255,255,0.18)" size={220}>
             <div className="text-center">
-              <p className="font-mono text-5xl tabular-nums font-bold tracking-tight">
-                <AnimatedNumber value={kwhDelivered} decimals={2} />
-              </p>
-              <p className="mt-0.5 text-xs uppercase tracking-wider text-emerald-100/90">
-                kWh delivered
-              </p>
+              {batteryAware ? (
+                <>
+                  <p className="font-mono text-6xl tabular-nums font-bold tracking-tight">
+                    <AnimatedNumber value={currentSoc as number} decimals={0} />
+                    <span className="text-2xl font-medium text-emerald-100/90">%</span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] uppercase tracking-wider text-emerald-100/90">
+                    {startingSoc}% → {targetSoc}% target
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-mono text-5xl tabular-nums font-bold tracking-tight">
+                    <AnimatedNumber value={kwhDelivered} decimals={2} />
+                  </p>
+                  <p className="mt-0.5 text-xs uppercase tracking-wider text-emerald-100/90">
+                    kWh delivered
+                  </p>
+                </>
+              )}
             </div>
           </ChargeRing>
         </div>
+
+        {targetReached && (
+          <div className="mt-3 rounded-xl bg-white/15 px-3 py-2 text-center text-sm font-medium text-white">
+            Target reached — feel free to end the session.
+          </div>
+        )}
 
         <div className="mt-2 grid grid-cols-3 divide-x divide-white/15 text-center">
           <Mini label="Session" value={`${mm}:${ss}`} />
@@ -393,7 +452,7 @@ function ChargingView({
         </div>
         <div className="mt-2 flex items-center justify-between text-sm">
           <span className="text-gray-500">Robot</span>
-          <span className="font-medium text-gray-900">RLY-7B</span>
+          <span className="font-medium text-gray-900">{robotName || "—"}</span>
         </div>
       </div>
 
@@ -437,6 +496,9 @@ function Mini({ label, value }: { label: string; value: string }) {
 function CompleteView({
   subtitle,
   vehicleName,
+  robotName,
+  batteryKwh,
+  startingSoc,
   priceCents,
   kwhDelivered,
   milesAdded,
@@ -445,6 +507,9 @@ function CompleteView({
 }: {
   subtitle: string;
   vehicleName: string | null;
+  robotName: string | null;
+  batteryKwh: number | null;
+  startingSoc: number | null;
   priceCents: number;
   kwhDelivered: number;
   milesAdded: number;
@@ -453,6 +518,10 @@ function CompleteView({
 }) {
   const mm = String(Math.floor(chargingSeconds / 60)).padStart(2, "0");
   const ss = String(chargingSeconds % 60).padStart(2, "0");
+  const endSoc =
+    batteryKwh != null && startingSoc != null
+      ? Math.min(100, Math.round(startingSoc + (kwhDelivered / batteryKwh) * 100))
+      : null;
   return (
     <div className="space-y-4">
       <div className="card text-center">
@@ -469,6 +538,14 @@ function CompleteView({
           </p>
         )}
         {!vehicleName && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
+        {endSoc != null && (
+          <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+            {startingSoc}% → {endSoc}%
+          </p>
+        )}
+        {robotName && (
+          <p className="mt-3 text-xs text-gray-500">Served by {robotName} 🤖</p>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-3">

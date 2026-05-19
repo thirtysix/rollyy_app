@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { api, ApiError } from "../api/client";
 import {
+  Badge,
   CHARGER_PORT_TYPES,
   ChargerPortType,
   VEHICLE_TYPES,
@@ -13,12 +14,17 @@ import { useAuth } from "../auth/useAuth";
 export default function ProfilePage() {
   const { user, logout } = useAuth();
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [badges, setBadges] = useState<Badge[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   async function reload() {
-    const list = await api.get<Vehicle[]>("/users/me/vehicles");
-    setVehicles(list);
+    const [vs, bs] = await Promise.all([
+      api.get<Vehicle[]>("/users/me/vehicles"),
+      api.get<Badge[]>("/users/me/badges"),
+    ]);
+    setVehicles(vs);
+    setBadges(bs);
   }
   useEffect(() => {
     void reload();
@@ -37,6 +43,8 @@ export default function ProfilePage() {
           <p className="text-xs text-gray-500">Member</p>
         </div>
       </header>
+
+      {badges && badges.length > 0 && <BadgesSection badges={badges} />}
 
       <section>
         <div className="mb-2 flex items-center justify-between px-1">
@@ -141,6 +149,7 @@ function VehicleRow({
         </div>
         <p className="text-xs text-gray-500">
           {vtype?.label} · {port?.label || vehicle.charger_port_type}
+          {vehicle.battery_kwh ? ` · ${vehicle.battery_kwh} kWh · charge to ${vehicle.target_charge_percent}%` : ""}
         </p>
         {vehicle.notes && <p className="mt-1 text-xs text-gray-500">{vehicle.notes}</p>}
       </div>
@@ -154,6 +163,70 @@ function VehicleRow({
         >
           Make default
         </button>
+      )}
+    </div>
+  );
+}
+
+function BadgesSection({ badges }: { badges: Badge[] }) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+          Badges
+        </h2>
+        <span className="text-xs text-gray-500">
+          {badges.filter((b) => b.earned).length} of {badges.length}
+        </span>
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {badges.map((b) => (
+          <BadgeTile key={b.key} badge={b} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const BADGE_EMOJI: Record<string, string> = {
+  first_spark: "⚡",
+  regular: "🔁",
+  power_user: "💪",
+  road_tripper: "🛣️",
+  green: "🌱",
+  multi_ev: "🚗",
+  explorer: "🧭",
+  centurion: "💯",
+};
+
+function BadgeTile({ badge }: { badge: Badge }) {
+  return (
+    <div
+      className={`flex flex-col items-center rounded-2xl p-2.5 text-center ring-1 ${
+        badge.earned
+          ? "bg-brand-50 ring-brand-200"
+          : "bg-gray-50 ring-gray-200"
+      }`}
+      title={badge.description}
+    >
+      <div
+        className={`grid h-10 w-10 place-items-center rounded-full text-xl ${
+          badge.earned ? "bg-white" : "bg-gray-100 grayscale opacity-40"
+        }`}
+      >
+        {BADGE_EMOJI[badge.key] || "🏅"}
+      </div>
+      <p
+        className={`mt-1.5 text-[11px] font-semibold leading-tight ${
+          badge.earned ? "text-brand-800" : "text-gray-500"
+        }`}
+      >
+        {badge.name}
+      </p>
+      {!badge.earned && (
+        <p className="mt-0.5 text-[10px] tabular-nums text-gray-400">
+          {badge.progress}/{badge.target}
+        </p>
       )}
     </div>
   );
@@ -183,6 +256,10 @@ function VehicleForm({
   const [vehicleType, setVehicleType] = useState<VehicleType>(initial?.vehicle_type || "SEDAN");
   const [portType, setPortType] = useState<ChargerPortType>(initial?.charger_port_type || "NACS");
   const [notes, setNotes] = useState(initial?.notes || "");
+  const [batteryKwh, setBatteryKwh] = useState<string>(
+    initial?.battery_kwh != null ? String(initial.battery_kwh) : "",
+  );
+  const [targetPct, setTargetPct] = useState<number>(initial?.target_charge_percent ?? 80);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -191,11 +268,14 @@ function VehicleForm({
     setBusy(true);
     setError(null);
     try {
-      const body = {
+      const battery = batteryKwh ? parseInt(batteryKwh, 10) : null;
+      const body: Record<string, unknown> = {
         name: name || "My EV",
         vehicle_type: vehicleType,
         charger_port_type: portType,
         notes: notes.trim() || null,
+        battery_kwh: battery && !Number.isNaN(battery) ? battery : null,
+        target_charge_percent: targetPct,
       };
       if (initial) {
         await api.patch<Vehicle>(`/users/me/vehicles/${initial.id}`, body);
@@ -263,6 +343,39 @@ function VehicleForm({
           className="input"
         />
       </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-gray-700">
+            Battery <span className="text-gray-400">(kWh)</span>
+          </span>
+          <input
+            type="number"
+            min={10}
+            max={300}
+            placeholder="e.g. 60"
+            value={batteryKwh}
+            onChange={(e) => setBatteryKwh(e.target.value)}
+            className="input"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-gray-700">
+            Charge to
+          </span>
+          <select
+            value={targetPct}
+            onChange={(e) => setTargetPct(Number(e.target.value))}
+            className="input"
+          >
+            {[60, 70, 80, 90, 100].map((p) => (
+              <option key={p} value={p}>{p}%</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="-mt-1 text-[11px] text-gray-500">
+        Unlocks battery-aware "charged to X%" estimates during sessions.
+      </p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="btn-primary flex-1">

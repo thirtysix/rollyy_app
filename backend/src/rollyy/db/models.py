@@ -121,6 +121,8 @@ class Vehicle(Base):
     )
     color: Mapped[str | None] = mapped_column(sa.String(32), nullable=True)
     notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    battery_kwh: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    target_charge_percent: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=80)
     is_default: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
@@ -166,6 +168,10 @@ class Order(Base):
     vehicle_type: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     vehicle_notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     charger_port_type: Mapped[str | None] = mapped_column(sa.String(16), nullable=True)
+    battery_kwh: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    starting_battery_percent: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    target_charge_percent: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    robot_name: Mapped[str | None] = mapped_column(sa.String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), default=_now, index=True
     )
