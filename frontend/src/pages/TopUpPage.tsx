@@ -20,6 +20,7 @@ export default function TopUpPage() {
     : PRESETS[0];
 
   const [amount, setAmount] = useState<number>(initialAmount);
+  const [saveCard, setSaveCard] = useState<boolean>(false);
   const [intent, setIntent] = useState<CreateIntentOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(null);
@@ -30,6 +31,7 @@ export default function TopUpPage() {
     try {
       const result = await api.post<CreateIntentOut>("/payments/create-intent", {
         amount_cents: amountCents,
+        save_card: saveCard,
       });
       setIntent(result);
       setStripePromise(loadStripe(result.publishable_key));
@@ -77,6 +79,20 @@ export default function TopUpPage() {
               onChange={(e) => setAmount(Math.round(Number(e.target.value) * 100))}
               className="input"
             />
+          </label>
+          <label className="flex items-start gap-3 rounded-xl bg-gray-50 p-3">
+            <input
+              type="checkbox"
+              checked={saveCard}
+              onChange={(e) => setSaveCard(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+            />
+            <span className="text-sm text-gray-700">
+              <span className="font-medium">Save card for auto top-ups</span>
+              <span className="ml-1 block text-xs text-gray-500">
+                We can refill your wallet automatically when it runs low.
+              </span>
+            </span>
           </label>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button

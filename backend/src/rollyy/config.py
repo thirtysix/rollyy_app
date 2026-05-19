@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     STRIPE_WEBHOOK_SECRET: str = "whsec_replace_me"
     CURRENCY: str = "usd"
 
+    # Web Push (VAPID). If unset, push.py generates ephemeral per-process keys
+    # which means subscriptions die on restart — fine for dev, not for prod.
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:dev@example.com"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

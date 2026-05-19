@@ -10,6 +10,7 @@ import {
   VehicleType,
 } from "../api/types";
 import { useAuth } from "../auth/useAuth";
+import AutoTopupSection from "../components/AutoTopupSection";
 
 export default function ProfilePage() {
   const { user, logout } = useAuth();
@@ -114,6 +115,8 @@ export default function ProfilePage() {
           </ul>
         )}
       </section>
+
+      <AutoTopupSection />
 
       <PasswordForm />
 

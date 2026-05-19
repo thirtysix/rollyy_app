@@ -93,6 +93,19 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(sa.Text, nullable=False)
     balance_cents: Mapped[int] = mapped_column(sa.BigInteger, nullable=False, default=0)
     stripe_customer_id: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
+    auto_topup_enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
+    auto_topup_threshold_cents: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=500
+    )
+    auto_topup_amount_cents: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=2500
+    )
+    auto_topup_card_saved: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, default=False
+    )
+    last_auto_topup_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), default=_now, onupdate=_now
@@ -211,3 +224,17 @@ class ProcessedStripeEvent(Base):
 
     event_id: Mapped[str] = mapped_column(sa.String(128), primary_key=True)
     received_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[uuid.UUID] = mapped_column(_GenericUUID, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        _GenericUUID, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    endpoint: Mapped[str] = mapped_column(sa.Text, nullable=False, unique=True)
+    p256dh: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    auth: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    user_agent: Mapped[str | None] = mapped_column(sa.String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)

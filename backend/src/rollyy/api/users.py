@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from ..auth.dependencies import get_current_user, hash_password, verify_password
 from ..database import get_session
 from ..db.models import LedgerEntry, LedgerKind, Order, OrderStatus, User
-from ..schemas.users import PasswordChangeIn, UserStats
+from ..schemas.users import AutoTopupOut, AutoTopupUpdateIn, PasswordChangeIn, UserStats
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -76,4 +76,46 @@ async def get_my_stats(
         total_miles_added=round(total_kwh * MILES_PER_KWH, 1),
         co2_kg_saved=round(total_kwh * KG_CO2_PER_KWH_GAS_EQUIVALENT, 2),
         lifetime_spent_cents=int(total_spent_cents or 0),
+    )
+
+
+@router.get("/me/auto-topup", response_model=AutoTopupOut)
+async def get_auto_topup(user: User = Depends(get_current_user)) -> AutoTopupOut:
+    return AutoTopupOut(
+        enabled=user.auto_topup_enabled,
+        threshold_cents=user.auto_topup_threshold_cents,
+        amount_cents=user.auto_topup_amount_cents,
+        card_saved=user.auto_topup_card_saved,
+    )
+
+
+@router.patch("/me/auto-topup", response_model=AutoTopupOut)
+async def update_auto_topup(
+    body: AutoTopupUpdateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> AutoTopupOut:
+    if body.enabled is not None:
+        if body.enabled and not user.auto_topup_card_saved:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Add a card via Top up (with 'save for auto top-ups') before enabling.",
+            )
+        user.auto_topup_enabled = body.enabled
+    if body.threshold_cents is not None:
+        user.auto_topup_threshold_cents = body.threshold_cents
+    if body.amount_cents is not None:
+        user.auto_topup_amount_cents = body.amount_cents
+    # Don't allow threshold >= amount; that would loop.
+    if user.auto_topup_threshold_cents >= user.auto_topup_amount_cents:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Top-up amount must be greater than the threshold.",
+        )
+    await session.commit()
+    return AutoTopupOut(
+        enabled=user.auto_topup_enabled,
+        threshold_cents=user.auto_topup_threshold_cents,
+        amount_cents=user.auto_topup_amount_cents,
+        card_saved=user.auto_topup_card_saved,
     )

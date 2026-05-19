@@ -33,6 +33,7 @@ async def create_intent(
         amount_cents=body.amount_cents,
         customer_id=user.stripe_customer_id,
         user_id=str(user.id),
+        save_card=body.save_card,
     )
     return CreateIntentOut(
         client_secret=intent["client_secret"],
@@ -97,6 +98,13 @@ async def webhook(
                 LedgerKind.TOPUP,
                 stripe_payment_intent_id=intent["id"],
             )
+
+        # Mark the user's card as saved if this intent stored it for off-session use.
+        if metadata.get("save_card") == "true" or intent.get("setup_future_usage") == "off_session":
+            from ..db.models import User as _User
+            u = await session.get(_User, user_id)
+            if u is not None and not u.auto_topup_card_saved:
+                u.auto_topup_card_saved = True
 
     # Record the event atomically with the credit (same transaction).
     session.add(ProcessedStripeEvent(event_id=event_id))

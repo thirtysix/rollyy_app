@@ -10,8 +10,10 @@ from ..auth.dependencies import get_current_user
 from ..database import get_session
 from ..db.models import LedgerKind, Order, OrderStatus, Spot, User, Vehicle
 from ..schemas.orders import OrderCreateIn, OrderOut
+from ..services.auto_topup import maybe_charge as maybe_auto_topup
 from ..services.ledger import InsufficientFundsError, credit, debit
 from ..services.pricing import quote_for_spot
+from ..services.push import send_push_to_user
 from ..services.robots import pick_robot_name
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -126,6 +128,11 @@ async def create_order(
 
     await session.commit()
     await session.refresh(order)
+
+    # After the debit, see if we should fire an auto top-up. Failures are logged
+    # inside maybe_auto_topup and don't affect the response.
+    await maybe_auto_topup(session, user.id)
+
     return _serialize(order, spot=spot)
 
 
@@ -182,13 +189,46 @@ async def advance_order(
         order.dispatched_at = datetime.now(timezone.utc)
     elif next_status == OrderStatus.COMPLETED:
         order.completed_at = datetime.now(timezone.utc)
-        # If the order skipped DISPATCHED (shouldn't happen via this endpoint
-        # since the state machine forbids it, but be defensive), still record a
-        # plausible dispatched_at so downstream math has an anchor.
         if order.dispatched_at is None:
             order.dispatched_at = order.completed_at
     await session.commit()
     await session.refresh(order)
+
+    # Best-effort push. Failures don't bubble up — the order transition already
+    # committed, and the user can still see the new status by polling.
+    bot = order.robot_name or "Your robot"
+    vehicle = order.vehicle_name or "your car"
+    if next_status == OrderStatus.DISPATCHED:
+        await send_push_to_user(
+            session, user.id,
+            title=f"{bot} has arrived",
+            body=f"Connecting to {vehicle} now.",
+            url=f"/order/{order.id}",
+            tag=f"order-{order.id}",
+        )
+    elif next_status == OrderStatus.COMPLETED:
+        # Build a SOC delta string if we have the data
+        soc_line = ""
+        if (
+            order.battery_kwh
+            and order.starting_battery_percent is not None
+            and order.dispatched_at is not None
+        ):
+            charging_seconds = max(
+                0.0, (order.completed_at - order.dispatched_at).total_seconds()
+            )
+            kwh = (order.spot.charger_power_kw * charging_seconds) / 3600.0 if order.spot else 0
+            end_pct = min(100, round(order.starting_battery_percent + (kwh / order.battery_kwh) * 100))
+            soc_line = f"{order.starting_battery_percent}% → {end_pct}%"
+        body_text = f"All charged up — {soc_line}" if soc_line else "All charged up."
+        await send_push_to_user(
+            session, user.id,
+            title=f"{vehicle} is ready",
+            body=body_text,
+            url=f"/order/{order.id}",
+            tag=f"order-{order.id}",
+        )
+
     return _serialize(order)
 
 

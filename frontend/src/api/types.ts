@@ -98,6 +98,13 @@ export interface UserStats {
   lifetime_spent_cents: number;
 }
 
+export interface AutoTopupSettings {
+  enabled: boolean;
+  threshold_cents: number;
+  amount_cents: number;
+  card_saved: boolean;
+}
+
 export interface CreateIntentOut {
   client_secret: string;
   publishable_key: string;

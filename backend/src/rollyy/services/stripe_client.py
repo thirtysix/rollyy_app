@@ -14,17 +14,22 @@ def create_customer(email: str, metadata: dict | None = None) -> str:
 
 
 def create_payment_intent(
-    *, amount_cents: int, customer_id: str, user_id: str
+    *, amount_cents: int, customer_id: str, user_id: str, save_card: bool = False
 ) -> dict:
     _configure()
     settings = get_settings()
-    intent = stripe.PaymentIntent.create(
-        amount=amount_cents,
-        currency=settings.CURRENCY,
-        customer=customer_id,
-        automatic_payment_methods={"enabled": True},
-        metadata={"user_id": user_id},
-    )
+    kwargs = {
+        "amount": amount_cents,
+        "currency": settings.CURRENCY,
+        "customer": customer_id,
+        "automatic_payment_methods": {"enabled": True},
+        "metadata": {"user_id": user_id, "save_card": "true" if save_card else "false"},
+    }
+    if save_card:
+        # Tells Stripe to remember the payment method on the customer so future
+        # off-session PaymentIntents can charge it without user interaction.
+        kwargs["setup_future_usage"] = "off_session"
+    intent = stripe.PaymentIntent.create(**kwargs)
     return {"id": intent.id, "client_secret": intent.client_secret}
 
 

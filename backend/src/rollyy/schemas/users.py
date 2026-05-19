@@ -28,3 +28,16 @@ class UserStats(BaseModel):
     total_miles_added: float
     co2_kg_saved: float
     lifetime_spent_cents: int
+
+
+class AutoTopupOut(BaseModel):
+    enabled: bool
+    threshold_cents: int
+    amount_cents: int
+    card_saved: bool
+
+
+class AutoTopupUpdateIn(BaseModel):
+    enabled: bool | None = None
+    threshold_cents: int | None = Field(default=None, ge=200, le=10000)
+    amount_cents: int | None = Field(default=None, ge=500, le=50000)

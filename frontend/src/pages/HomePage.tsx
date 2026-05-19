@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Order, UserStats } from "../api/types";
 import { useAuth } from "../auth/useAuth";
+import NotificationsCard from "../components/NotificationsCard";
 import AnimatedNumber from "../components/viz/AnimatedNumber";
 import { formatCents } from "../util/money";
 
@@ -54,6 +55,8 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      <NotificationsCard />
 
       {activeOrderId && (
         <Link
