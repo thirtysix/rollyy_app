@@ -73,8 +73,7 @@ frontend/  Vite + React app
 screenshots/   PNGs used in this README (also a useful demo gallery)
 ```
 
-`MANIFEST.md` has the file-by-file inventory***REMOVED***
-
+`MANIFEST.md` has the file-by-file inventory.
 
 ### Backend (FastAPI)
 
@@ -238,7 +237,9 @@ you want anyway during development.
 - **HMAC-signed QR tokens** so spot URLs can't be spoofed.
 - **Subscription tier**, **referral program**, **Apple Wallet pass**,
   **i18n**, **social share**.
-- **Deployment** — playbook lives in `[redacted]`.
+- **Deployment** — HTTPS host + Stripe domain verification (the
+  `apple-developer-merchantid-domain-association` file at `/.well-known/`)
+  is the prerequisite for Apple Pay on the web.
 
 ---
 
