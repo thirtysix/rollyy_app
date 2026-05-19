@@ -1,0 +1,171 @@
+import uuid
+from datetime import datetime
+
+import sqlalchemy as sa
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from ..auth.dependencies import get_current_user
+from ..database import get_session
+from ..db.models import LedgerKind, Order, OrderStatus, Spot, User
+from ..schemas.orders import OrderCreateIn, OrderOut
+from ..services.ledger import InsufficientFundsError, credit, debit
+from ..services.pricing import quote_for_spot
+
+router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+def _serialize(order: Order, spot: Spot | None = None) -> OrderOut:
+    s = spot if spot is not None else order.spot
+    return OrderOut(
+        id=order.id,
+        spot_id=order.spot_id,
+        spot_label=s.label if s else None,
+        spot_location_name=s.location_name if s else None,
+        price_cents=order.price_cents,
+        status=order.status,
+        vehicle_type=order.vehicle_type,
+        vehicle_notes=order.vehicle_notes,
+        created_at=order.created_at,
+        completed_at=order.completed_at,
+        eta_minutes=s.eta_minutes if s else None,
+        charger_power_kw=s.charger_power_kw if s else None,
+    )
+
+
+async def _load_user_order(
+    session: AsyncSession, user_id: uuid.UUID, order_id: uuid.UUID
+) -> Order:
+    stmt = (
+        sa.select(Order)
+        .where(Order.id == order_id, Order.user_id == user_id)
+        .options(selectinload(Order.spot))
+    )
+    order = (await session.execute(stmt)).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
+    return order
+
+
+@router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
+async def create_order(
+    body: OrderCreateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    spot = await session.get(Spot, body.spot_id)
+    if spot is None or not spot.active:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Spot not found")
+    price = quote_for_spot(spot)
+
+    order = Order(
+        user_id=user.id,
+        spot_id=spot.id,
+        price_cents=price,
+        vehicle_type=user.vehicle_type.value,
+        vehicle_notes=user.vehicle_notes,
+    )
+    session.add(order)
+    await session.flush()
+
+    try:
+        await debit(session, user.id, price, LedgerKind.CALL_DEBIT, order_id=order.id)
+    except InsufficientFundsError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            detail={
+                "message": "Insufficient balance",
+                "required_cents": exc.required_cents,
+                "balance_cents": exc.balance_cents,
+                "top_up_url": "/topup",
+            },
+        ) from exc
+
+    await session.commit()
+    await session.refresh(order)
+    return _serialize(order, spot=spot)
+
+
+@router.get("", response_model=list[OrderOut])
+async def list_orders(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    limit: int = 20,
+) -> list[OrderOut]:
+    stmt = (
+        sa.select(Order)
+        .where(Order.user_id == user.id)
+        .options(selectinload(Order.spot))
+        .order_by(Order.created_at.desc())
+        .limit(min(limit, 100))
+    )
+    orders = (await session.execute(stmt)).scalars().all()
+    return [_serialize(o) for o in orders]
+
+
+@router.get("/{order_id}", response_model=OrderOut)
+async def get_order(
+    order_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    return _serialize(await _load_user_order(session, user.id, order_id))
+
+
+# Status transitions for the demo. In production the robot fleet reports state;
+# here we expose a manual "advance" endpoint that moves REQUESTED → DISPATCHED →
+# COMPLETED. DISPATCHED is the "robot connected and charging" state.
+_NEXT_STATUS: dict[OrderStatus, OrderStatus] = {
+    OrderStatus.REQUESTED: OrderStatus.DISPATCHED,
+    OrderStatus.DISPATCHED: OrderStatus.COMPLETED,
+}
+
+
+@router.post("/{order_id}/advance", response_model=OrderOut)
+async def advance_order(
+    order_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    order = await _load_user_order(session, user.id, order_id)
+    next_status = _NEXT_STATUS.get(order.status)
+    if next_status is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Order is {order.status.value}; cannot advance",
+        )
+    order.status = next_status
+    if next_status == OrderStatus.COMPLETED:
+        order.completed_at = datetime.now()
+    await session.commit()
+    await session.refresh(order)
+    return _serialize(order)
+
+
+@router.post("/{order_id}/cancel", response_model=OrderOut)
+async def cancel_order(
+    order_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    order = await _load_user_order(session, user.id, order_id)
+    if order.status not in (OrderStatus.REQUESTED, OrderStatus.DISPATCHED):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Cannot cancel a {order.status.value} order",
+        )
+    # Full refund while we don't track partial usage.
+    await credit(
+        session,
+        user.id,
+        order.price_cents,
+        LedgerKind.REFUND,
+        order_id=order.id,
+    )
+    order.status = OrderStatus.CANCELLED
+    order.completed_at = datetime.now()
+    await session.commit()
+    await session.refresh(order)
+    return _serialize(order)
