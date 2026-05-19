@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import { api, ApiError } from "../api/client";
-import type { TokenPair, User } from "../api/types";
+import type { ChargerPortType, TokenPair, User, VehicleType } from "../api/types";
 
 interface AuthContextValue {
   token: string | null;
@@ -11,8 +11,12 @@ interface AuthContextValue {
   register: (body: {
     email: string;
     password: string;
-    vehicle_type: User["vehicle_type"];
-    vehicle_notes?: string;
+    vehicle: {
+      name: string;
+      vehicle_type: VehicleType;
+      charger_port_type: ChargerPortType;
+      notes?: string;
+    };
   }) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;

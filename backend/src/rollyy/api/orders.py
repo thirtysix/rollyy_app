@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from ..auth.dependencies import get_current_user
 from ..database import get_session
-from ..db.models import LedgerKind, Order, OrderStatus, Spot, User
+from ..db.models import LedgerKind, Order, OrderStatus, Spot, User, Vehicle
 from ..schemas.orders import OrderCreateIn, OrderOut
 from ..services.ledger import InsufficientFundsError, credit, debit
 from ..services.pricing import quote_for_spot
@@ -23,10 +23,13 @@ def _serialize(order: Order, spot: Spot | None = None) -> OrderOut:
         spot_id=order.spot_id,
         spot_label=s.label if s else None,
         spot_location_name=s.location_name if s else None,
-        price_cents=order.price_cents,
-        status=order.status,
+        vehicle_id=order.vehicle_id,
+        vehicle_name=order.vehicle_name,
         vehicle_type=order.vehicle_type,
         vehicle_notes=order.vehicle_notes,
+        charger_port_type=order.charger_port_type,
+        price_cents=order.price_cents,
+        status=order.status,
         created_at=order.created_at,
         dispatched_at=order.dispatched_at,
         completed_at=order.completed_at,
@@ -60,12 +63,35 @@ async def create_order(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Spot not found")
     price = quote_for_spot(spot)
 
+    # Resolve which vehicle is being charged: explicit > default > first available.
+    vehicle: Vehicle | None = None
+    if body.vehicle_id is not None:
+        vehicle = await session.get(Vehicle, body.vehicle_id)
+        if vehicle is None or vehicle.user_id != user.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Vehicle not found")
+    else:
+        result = await session.execute(
+            sa.select(Vehicle)
+            .where(Vehicle.user_id == user.id)
+            .order_by(Vehicle.is_default.desc(), Vehicle.created_at.asc())
+            .limit(1)
+        )
+        vehicle = result.scalar_one_or_none()
+        if vehicle is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Add a vehicle to your profile before calling the robot.",
+            )
+
     order = Order(
         user_id=user.id,
         spot_id=spot.id,
+        vehicle_id=vehicle.id,
         price_cents=price,
-        vehicle_type=user.vehicle_type.value,
-        vehicle_notes=user.vehicle_notes,
+        vehicle_name=vehicle.name,
+        vehicle_type=vehicle.vehicle_type.value,
+        vehicle_notes=vehicle.notes,
+        charger_port_type=vehicle.charger_port_type.value,
     )
     session.add(order)
     await session.flush()

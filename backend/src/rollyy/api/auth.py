@@ -12,7 +12,7 @@ from ..auth.dependencies import (
     verify_password,
 )
 from ..database import get_session
-from ..db.models import User
+from ..db.models import User, Vehicle
 from ..schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenPair
 from ..schemas.users import UserOut
 
@@ -24,15 +24,29 @@ async def register(body: RegisterIn, session: AsyncSession = Depends(get_session
     user = User(
         email=body.email.lower(),
         password_hash=hash_password(body.password),
-        vehicle_type=body.vehicle_type,
-        vehicle_notes=body.vehicle_notes,
     )
     session.add(user)
+    try:
+        await session.flush()  # populate user.id before adding vehicle
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered") from exc
+
+    vehicle = Vehicle(
+        user_id=user.id,
+        name=body.vehicle.name,
+        vehicle_type=body.vehicle.vehicle_type,
+        charger_port_type=body.vehicle.charger_port_type,
+        notes=body.vehicle.notes,
+        is_default=True,
+    )
+    session.add(vehicle)
     try:
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered") from exc
+
     await session.refresh(user)
     return TokenPair(
         access_token=create_access_token(user.id),

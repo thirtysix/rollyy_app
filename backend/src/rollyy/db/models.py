@@ -70,6 +70,15 @@ class LedgerKind(str, enum.Enum):
     ADJUSTMENT = "ADJUSTMENT"
 
 
+class ChargerPortType(str, enum.Enum):
+    NACS = "NACS"          # Tesla / North American Charging Standard
+    CCS = "CCS"            # Combined Charging System (DC fast, most non-Tesla NA)
+    J1772 = "J1772"        # Type 1 AC (most non-Tesla in NA)
+    CHADEMO = "CHADEMO"    # Older DC fast (Leaf, etc.)
+    TYPE_2 = "TYPE_2"      # European AC (Mennekes)
+    GBT = "GBT"            # Chinese standard
+
+
 def _now() -> datetime:
     # tz-aware UTC. SQLite drops tz on storage and returns naive datetimes; that's
     # fine — the frontend treats naive timestamps as UTC. PostgreSQL preserves tz.
@@ -82,10 +91,6 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(_GenericUUID, primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(sa.String(320), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(sa.Text, nullable=False)
-    vehicle_type: Mapped[VehicleType] = mapped_column(
-        sa.Enum(VehicleType, name="vehicle_type"), nullable=False
-    )
-    vehicle_notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     balance_cents: Mapped[int] = mapped_column(sa.BigInteger, nullable=False, default=0)
     stripe_customer_id: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
@@ -93,8 +98,36 @@ class User(Base):
         sa.DateTime(timezone=True), default=_now, onupdate=_now
     )
 
+    vehicles: Mapped[list["Vehicle"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", order_by="Vehicle.created_at"
+    )
     orders: Mapped[list["Order"]] = relationship(back_populates="user")
     ledger_entries: Mapped[list["LedgerEntry"]] = relationship(back_populates="user")
+
+
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+
+    id: Mapped[uuid.UUID] = mapped_column(_GenericUUID, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        _GenericUUID, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    vehicle_type: Mapped[VehicleType] = mapped_column(
+        sa.Enum(VehicleType, name="vehicle_type"), nullable=False
+    )
+    charger_port_type: Mapped[ChargerPortType] = mapped_column(
+        sa.Enum(ChargerPortType, name="charger_port_type"), nullable=False
+    )
+    color: Mapped[str | None] = mapped_column(sa.String(32), nullable=True)
+    notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    is_default: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+    user: Mapped[User] = relationship(back_populates="vehicles")
 
 
 class Spot(Base):
@@ -120,12 +153,19 @@ class Order(Base):
     spot_id: Mapped[str] = mapped_column(
         sa.String(32), sa.ForeignKey("spots.id"), nullable=False, index=True
     )
+    vehicle_id: Mapped[uuid.UUID | None] = mapped_column(
+        _GenericUUID, sa.ForeignKey("vehicles.id"), nullable=True
+    )
     price_cents: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     status: Mapped[OrderStatus] = mapped_column(
         sa.Enum(OrderStatus, name="order_status"), nullable=False, default=OrderStatus.REQUESTED
     )
+    # Snapshot fields — the vehicle row can be edited/deleted later, but the
+    # order must show what was true at the moment of dispatch.
+    vehicle_name: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
     vehicle_type: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     vehicle_notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    charger_port_type: Mapped[str | None] = mapped_column(sa.String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), default=_now, index=True
     )

@@ -6,7 +6,6 @@ import type { Order } from "../api/types";
 import { useAuth } from "../auth/useAuth";
 import AnimatedNumber from "../components/viz/AnimatedNumber";
 import ChargeRing from "../components/viz/ChargeRing";
-import Confetti from "../components/viz/Confetti";
 import PowerGauge from "../components/viz/PowerGauge";
 import PowerSparkline from "../components/viz/PowerSparkline";
 import RobotDispatch from "../components/viz/RobotDispatch";
@@ -169,6 +168,8 @@ export default function ActiveOrderPage() {
         <ChargingView
           subtitle={subtitle}
           spotId={order.spot_id}
+          vehicleName={order.vehicle_name}
+          chargerPort={order.charger_port_type}
           chargingSeconds={chargingSeconds}
           ratedKw={ratedKw}
           liveKw={liveKw}
@@ -179,17 +180,15 @@ export default function ActiveOrderPage() {
         />
       )}
       {order.status === "COMPLETED" && (
-        <>
-          <Confetti />
-          <CompleteView
-            subtitle={subtitle}
-            priceCents={order.price_cents}
-            kwhDelivered={kwhDelivered}
-            milesAdded={milesAdded}
-            co2SavedKg={co2SavedKg}
-            chargingSeconds={chargingSeconds}
-          />
-        </>
+        <CompleteView
+          subtitle={subtitle}
+          vehicleName={order.vehicle_name}
+          priceCents={order.price_cents}
+          kwhDelivered={kwhDelivered}
+          milesAdded={milesAdded}
+          co2SavedKg={co2SavedKg}
+          chargingSeconds={chargingSeconds}
+        />
       )}
       {order.status === "CANCELLED" && <CancelledView priceCents={order.price_cents} />}
 
@@ -295,6 +294,8 @@ function DispatchView({
 function ChargingView({
   subtitle,
   spotId,
+  vehicleName,
+  chargerPort,
   chargingSeconds,
   ratedKw,
   liveKw,
@@ -305,6 +306,8 @@ function ChargingView({
 }: {
   subtitle: string;
   spotId: string;
+  vehicleName: string | null;
+  chargerPort: string | null;
   chargingSeconds: number;
   ratedKw: number;
   liveKw: number;
@@ -376,6 +379,24 @@ function ChargingView({
         </div>
       </div>
 
+      {/* Vehicle + connector + robot */}
+      <div className="card">
+        {vehicleName && (
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-gray-500">Vehicle</span>
+            <span className="font-medium text-gray-900">{vehicleName}</span>
+          </div>
+        )}
+        <div className={`${vehicleName ? "mt-2" : ""} flex items-center justify-between text-sm`}>
+          <span className="text-gray-500">Connector</span>
+          <span className="font-medium text-gray-900">{chargerPort || "—"} · live</span>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-sm">
+          <span className="text-gray-500">Robot</span>
+          <span className="font-medium text-gray-900">RLY-7B</span>
+        </div>
+      </div>
+
       {/* Environmental impact */}
       <div className="card bg-gradient-to-br from-green-50 to-emerald-50">
         <div className="flex items-start gap-3">
@@ -415,6 +436,7 @@ function Mini({ label, value }: { label: string; value: string }) {
 // ─── Complete ──────────────────────────────────────────────────────────────────
 function CompleteView({
   subtitle,
+  vehicleName,
   priceCents,
   kwhDelivered,
   milesAdded,
@@ -422,6 +444,7 @@ function CompleteView({
   chargingSeconds,
 }: {
   subtitle: string;
+  vehicleName: string | null;
   priceCents: number;
   kwhDelivered: number;
   milesAdded: number;
@@ -440,7 +463,12 @@ function CompleteView({
           Session complete
         </p>
         <h1 className="mt-1 text-2xl font-bold text-gray-900">All charged up</h1>
-        <p className="mt-1 text-sm text-gray-500">{subtitle}</p>
+        {vehicleName && (
+          <p className="mt-1 text-sm text-gray-700">
+            <span className="font-semibold">{vehicleName}</span> · {subtitle}
+          </p>
+        )}
+        {!vehicleName && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
       </div>
 
       <div className="grid grid-cols-3 gap-3">

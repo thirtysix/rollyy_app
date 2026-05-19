@@ -2,22 +2,19 @@ import uuid
 
 from pydantic import BaseModel, EmailStr, Field
 
-from ..db.models import VehicleType
-
 
 class UserOut(BaseModel):
     id: uuid.UUID
     email: EmailStr
-    vehicle_type: VehicleType
-    vehicle_notes: str | None
     balance_cents: int
 
     model_config = {"from_attributes": True}
 
 
 class UserUpdateIn(BaseModel):
-    vehicle_type: VehicleType | None = None
-    vehicle_notes: str | None = Field(default=None, max_length=500)
+    # Reserved for future user-level fields. Currently nothing to update directly
+    # since vehicle data lives on the Vehicle model.
+    pass
 
 
 class PasswordChangeIn(BaseModel):

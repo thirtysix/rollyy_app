@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api, ApiError } from "../api/client";
-import type { Order, Spot } from "../api/types";
+import { CHARGER_PORT_TYPES, Order, Spot, Vehicle } from "../api/types";
 import { useAuth } from "../auth/useAuth";
 import { formatCents } from "../util/money";
 
@@ -13,6 +13,8 @@ export default function CallSpotPage() {
   const spotId = params.get("spot");
 
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
@@ -32,6 +34,18 @@ export default function CallSpotPage() {
       .finally(() => setLoading(false));
   }, [spotId]);
 
+  useEffect(() => {
+    if (!token) return;
+    api
+      .get<Vehicle[]>("/users/me/vehicles")
+      .then((vs) => {
+        setVehicles(vs);
+        const d = vs.find((v) => v.is_default) ?? vs[0];
+        setSelectedVehicleId(d?.id ?? null);
+      })
+      .catch(() => setVehicles([]));
+  }, [token]);
+
   async function onCall() {
     if (!spotId) return;
     if (!token) {
@@ -42,16 +56,17 @@ export default function CallSpotPage() {
     setCalling(true);
     setError(null);
     try {
-      const order = await api.post<Order>("/orders", { spot_id: spotId });
+      const order = await api.post<Order>("/orders", {
+        spot_id: spotId,
+        vehicle_id: selectedVehicleId || undefined,
+      });
       navigate(`/order/${order.id}`, { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
         const detail = err.detail as { required_cents?: number } | undefined;
         const required = detail?.required_cents ?? 0;
         const next = `/call?spot=${encodeURIComponent(spotId)}`;
-        navigate(
-          `/topup?required=${required}&next=${encodeURIComponent(next)}`,
-        );
+        navigate(`/topup?required=${required}&next=${encodeURIComponent(next)}`);
         return;
       }
       setError(err instanceof ApiError ? err.message : "Call failed");
@@ -69,6 +84,10 @@ export default function CallSpotPage() {
   if (!spot) return null;
 
   const nextParam = `/call?spot=${encodeURIComponent(spot.id)}`;
+  const selectedVehicle = vehicles?.find((v) => v.id === selectedVehicleId) || null;
+  const selectedPort = selectedVehicle
+    ? CHARGER_PORT_TYPES.find((p) => p.value === selectedVehicle.charger_port_type)
+    : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -95,22 +114,42 @@ export default function CallSpotPage() {
         {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
       </div>
 
+      {token && selectedVehicle && (
+        <div className="card mt-3">
+          <p className="text-[10px] uppercase tracking-wider text-gray-500">
+            Charging your
+          </p>
+          <div className="mt-1 flex items-center justify-between">
+            <div>
+              <p className="font-semibold text-gray-900">{selectedVehicle.name}</p>
+              <p className="text-xs text-gray-500">
+                {selectedPort?.label || selectedVehicle.charger_port_type} port
+              </p>
+            </div>
+            {vehicles && vehicles.length > 1 && (
+              <select
+                value={selectedVehicleId || ""}
+                onChange={(e) => setSelectedVehicleId(e.target.value)}
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700"
+              >
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+      )}
+
       {!token && (
         <div className="card mt-4">
           <p className="text-sm font-semibold text-gray-800">First time?</p>
           <ul className="mt-2 space-y-1.5 text-sm text-gray-600">
-            <li className="flex items-start gap-2">
-              <span className="text-brand-600">1.</span>
-              <span>Create your account & add funds</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-brand-600">2.</span>
-              <span>Tap "Call robot" — a robot drives to your car</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-brand-600">3.</span>
-              <span>It connects and charges while you're away</span>
-            </li>
+            <Step n={1} text="Create your account & add funds" />
+            <Step n={2} text="Tap Call robot — a robot drives to your car" />
+            <Step n={3} text="It connects and charges while you're away" />
           </ul>
         </div>
       )}
@@ -151,6 +190,15 @@ function Stat({ label, value, icon }: { label: string; value: string; icon: stri
       </p>
       <p className="text-base font-semibold text-gray-900">{value}</p>
       <p className="text-[10px] uppercase tracking-wider text-gray-500">{label}</p>
+    </li>
+  );
+}
+
+function Step({ n, text }: { n: number; text: string }) {
+  return (
+    <li className="flex items-start gap-2">
+      <span className="font-bold text-brand-600">{n}.</span>
+      <span>{text}</span>
     </li>
   );
 }

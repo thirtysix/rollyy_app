@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import auth, health, orders, payments, spots, users
+from .api import auth, health, orders, payments, spots, users, vehicles
 from .config import get_settings
 
 
@@ -20,6 +20,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(users.router, prefix="/api")
+    app.include_router(vehicles.router, prefix="/api")
     app.include_router(spots.router, prefix="/api")
     app.include_router(orders.router, prefix="/api")
     app.include_router(payments.router, prefix="/api")

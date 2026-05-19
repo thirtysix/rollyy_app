@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from ..auth.dependencies import get_current_user, hash_password, verify_password
 from ..database import get_session
 from ..db.models import LedgerEntry, LedgerKind, Order, OrderStatus, User
-from ..schemas.users import PasswordChangeIn, UserOut, UserStats, UserUpdateIn
+from ..schemas.users import PasswordChangeIn, UserStats
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -17,21 +17,6 @@ KG_CO2_PER_KWH_GAS_EQUIVALENT = 0.404  # avg US grid emits ~0.4 kg/kWh; an ICE
                                        # ~24 mpg → ~0.37 kg/mi. We avoid most
                                        # of those by going electric — assume
                                        # ~0.404 kg CO2 saved per kWh delivered.
-
-
-@router.patch("/me", response_model=UserOut)
-async def update_me(
-    body: UserUpdateIn,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> UserOut:
-    if body.vehicle_type is not None:
-        user.vehicle_type = body.vehicle_type
-    if body.vehicle_notes is not None:
-        user.vehicle_notes = body.vehicle_notes or None
-    await session.commit()
-    await session.refresh(user)
-    return UserOut.model_validate(user)
 
 
 @router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)

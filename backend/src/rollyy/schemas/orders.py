@@ -8,6 +8,7 @@ from ..db.models import OrderStatus
 
 class OrderCreateIn(BaseModel):
     spot_id: str
+    vehicle_id: uuid.UUID | None = None  # falls back to the user's default vehicle
 
 
 class OrderOut(BaseModel):
@@ -15,10 +16,13 @@ class OrderOut(BaseModel):
     spot_id: str
     spot_label: str | None = None
     spot_location_name: str | None = None
-    price_cents: int
-    status: OrderStatus
+    vehicle_id: uuid.UUID | None = None
+    vehicle_name: str | None = None
     vehicle_type: str
     vehicle_notes: str | None
+    charger_port_type: str | None = None
+    price_cents: int
+    status: OrderStatus
     created_at: datetime
     dispatched_at: datetime | None = None
     completed_at: datetime | None
