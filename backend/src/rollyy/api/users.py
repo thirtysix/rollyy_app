@@ -68,9 +68,14 @@ async def get_my_stats(
     for o in orders:
         if not o.spot or not o.completed_at:
             continue
-        eta_seconds = o.spot.eta_minutes * 60
-        duration_seconds = (o.completed_at - o.created_at).total_seconds()
-        charging_seconds = max(0.0, duration_seconds - eta_seconds)
+        # Prefer the explicit dispatched_at anchor when present; fall back to
+        # created_at + eta for historic orders that pre-date the column.
+        if o.dispatched_at is not None:
+            charge_start = o.dispatched_at
+        else:
+            from datetime import timedelta
+            charge_start = o.created_at + timedelta(minutes=o.spot.eta_minutes)
+        charging_seconds = max(0.0, (o.completed_at - charge_start).total_seconds())
         total_kwh += (o.spot.charger_power_kw * charging_seconds) / 3600.0
 
     total_spent_cents = await session.scalar(

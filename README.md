@@ -1,9 +1,16 @@
 # Rollyy
 
-Robot-to-car service. Each parking spot has a printed QR code; scanning it opens
-this site, the user logs in (or registers with their vehicle type), and can call
-a robot to that spot using prepaid balance. Top-ups go through Stripe and offer
-Apple Pay + Google Pay on supported devices.
+Mobile-first web app for an on-demand **EV charging robot**. Park in a Rollyy spot,
+scan the QR placard, log in, and call a robot — it drives to your car, plugs in,
+and charges while you're away. Top-ups go through Stripe (Apple Pay + Google Pay).
+
+## Screenshots
+
+| | | |
+|:---:|:---:|:---:|
+| **QR scan landing** (first time)<br>![QR landing](screenshots/01-qr-landing-loggedout.png) | **Home** — balance, lifetime impact<br>![Home](screenshots/02-home.png) | **History** — all sessions<br>![History](screenshots/03-history.png) |
+| **Profile** — vehicle + password<br>![Profile](screenshots/04-profile.png) | **Top up** — Stripe wallet<br>![Top up](screenshots/05-topup.png) | **Robot dispatch** — on the way<br>![Dispatch](screenshots/06-order-dispatch.png) |
+| **Charging** — live kWh / kW / CO₂ saved<br>![Charging](screenshots/07-order-charging.png) | **Complete** — confetti + receipt<br>![Complete](screenshots/08-order-complete.png) | |
 
 ## Stack
 

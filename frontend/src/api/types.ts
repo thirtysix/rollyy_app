@@ -45,6 +45,7 @@ export interface Order {
   vehicle_type: string;
   vehicle_notes: string | null;
   created_at: string;
+  dispatched_at: string | null;
   completed_at: string | null;
   eta_minutes: number | null;
   charger_power_kw: number | null;

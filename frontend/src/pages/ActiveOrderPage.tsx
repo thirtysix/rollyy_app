@@ -69,14 +69,16 @@ export default function ActiveOrderPage() {
   const arrivalProgress = order ? Math.min(1, elapsedSec / etaSeconds) : 0;
   const secondsToArrival = order ? Math.max(0, etaSeconds - elapsedSec) : 0;
 
-  // Charging metrics
+  // Charging metrics — anchor to dispatched_at when present (the moment the
+  // robot reported "connected"), fall back to created+eta for historic orders.
+  const chargeStartMs = order?.dispatched_at
+    ? new Date(order.dispatched_at + "Z").getTime()
+    : createdMs + etaSeconds * 1000;
   let chargingSeconds = 0;
   if (order?.status === "DISPATCHED") {
-    const chargeStartMs = createdMs + etaSeconds * 1000;
     chargingSeconds = Math.max(0, Math.floor((now - chargeStartMs) / 1000));
   } else if (order?.status === "COMPLETED" && order.completed_at) {
     const completedMs = new Date(order.completed_at + "Z").getTime();
-    const chargeStartMs = createdMs + etaSeconds * 1000;
     chargingSeconds = Math.max(0, Math.floor((completedMs - chargeStartMs) / 1000));
   }
   const ratedKw = order?.charger_power_kw ?? 11;

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -28,6 +28,7 @@ def _serialize(order: Order, spot: Spot | None = None) -> OrderOut:
         vehicle_type=order.vehicle_type,
         vehicle_notes=order.vehicle_notes,
         created_at=order.created_at,
+        dispatched_at=order.dispatched_at,
         completed_at=order.completed_at,
         eta_minutes=s.eta_minutes if s else None,
         charger_power_kw=s.charger_power_kw if s else None,
@@ -137,8 +138,15 @@ async def advance_order(
             f"Order is {order.status.value}; cannot advance",
         )
     order.status = next_status
-    if next_status == OrderStatus.COMPLETED:
-        order.completed_at = datetime.now()
+    if next_status == OrderStatus.DISPATCHED:
+        order.dispatched_at = datetime.now(timezone.utc)
+    elif next_status == OrderStatus.COMPLETED:
+        order.completed_at = datetime.now(timezone.utc)
+        # If the order skipped DISPATCHED (shouldn't happen via this endpoint
+        # since the state machine forbids it, but be defensive), still record a
+        # plausible dispatched_at so downstream math has an anchor.
+        if order.dispatched_at is None:
+            order.dispatched_at = order.completed_at
     await session.commit()
     await session.refresh(order)
     return _serialize(order)
@@ -165,7 +173,7 @@ async def cancel_order(
         order_id=order.id,
     )
     order.status = OrderStatus.CANCELLED
-    order.completed_at = datetime.now()
+    order.completed_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(order)
     return _serialize(order)

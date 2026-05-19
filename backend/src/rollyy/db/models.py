@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -71,7 +71,9 @@ class LedgerKind(str, enum.Enum):
 
 
 def _now() -> datetime:
-    return datetime.now()
+    # tz-aware UTC. SQLite drops tz on storage and returns naive datetimes; that's
+    # fine — the frontend treats naive timestamps as UTC. PostgreSQL preserves tz.
+    return datetime.now(timezone.utc)
 
 
 class User(Base):
@@ -126,6 +128,9 @@ class Order(Base):
     vehicle_notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), default=_now, index=True
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
     )
     completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 

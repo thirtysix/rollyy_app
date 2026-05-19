@@ -20,6 +20,7 @@ class OrderOut(BaseModel):
     vehicle_type: str
     vehicle_notes: str | None
     created_at: datetime
+    dispatched_at: datetime | None = None
     completed_at: datetime | None
     eta_minutes: int | None = None
     charger_power_kw: int | None = None

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +51,7 @@ async def credit(
     )
     session.add(entry)
     user.balance_cents += amount_cents
-    user.updated_at = datetime.now()
+    user.updated_at = datetime.now(timezone.utc)
     await session.flush()
     return entry
 
@@ -77,7 +77,7 @@ async def debit(
     )
     session.add(entry)
     user.balance_cents -= amount_cents
-    user.updated_at = datetime.now()
+    user.updated_at = datetime.now(timezone.utc)
     await session.flush()
     return entry
 

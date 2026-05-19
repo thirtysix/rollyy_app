@@ -53,10 +53,10 @@ export default function HistoryPage() {
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-gray-900">
-                  {o.spot_label || o.spot_id}
+                  {o.spot_location_name || o.spot_label || o.spot_id}
                 </p>
                 <p className="text-xs text-gray-500">
-                  {new Date(o.created_at + "Z").toLocaleString()}
+                  Spot {o.spot_id} · {new Date(o.created_at + "Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
                 </p>
               </div>
               <div className="ml-3 flex flex-col items-end gap-1">
