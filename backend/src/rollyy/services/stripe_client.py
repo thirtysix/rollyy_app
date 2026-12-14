@@ -3,6 +3,10 @@ import stripe
 from ..config import get_settings
 
 
+class WebhookNotConfigured(RuntimeError):
+    """ROLLYY_STRIPE_WEBHOOK_SECRET is empty or still the placeholder."""
+
+
 def _configure() -> None:
     stripe.api_key = get_settings().STRIPE_SECRET_KEY
 
@@ -34,8 +38,11 @@ def create_payment_intent(
 
 
 def verify_webhook(payload: bytes, signature: str) -> dict:
-    _configure()
     settings = get_settings()
+    if not settings.stripe_webhook_configured:
+        # The placeholder is public: an event signed with it would verify.
+        raise WebhookNotConfigured("ROLLYY_STRIPE_WEBHOOK_SECRET is not set")
+    _configure()
     return stripe.Webhook.construct_event(
         payload, signature, settings.STRIPE_WEBHOOK_SECRET
     )

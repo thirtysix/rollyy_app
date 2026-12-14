@@ -160,6 +160,9 @@ stripe listen --forward-to localhost:8000/api/payments/webhook
 # Paste the printed whsec_… into ROLLYY_STRIPE_WEBHOOK_SECRET and restart uvicorn
 ```
 
+Until that secret is set, `/api/payments/webhook` answers 503 and credits nothing. The API
+also refuses to start while `ROLLYY_JWT_SECRET` is the placeholder or shorter than 32 characters.
+
 ### Web Push (optional, for notification testing)
 
 ```bash

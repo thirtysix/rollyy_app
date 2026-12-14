@@ -49,6 +49,10 @@ async def webhook(
     stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    if not get_settings().stripe_webhook_configured:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Stripe webhook is not configured"
+        )
     if stripe_signature is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Missing Stripe-Signature header")
 
